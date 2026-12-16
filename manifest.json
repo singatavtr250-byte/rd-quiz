@@ -1,0 +1,10 @@
+{
+  "name": "臨床栄養・指導ドリル",
+  "short_name": "栄養ドリル",
+  "description": "管理栄養士のための栄養指導・臨床アセスメント学習＆逆引きアプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f766e",
+  "orientation": "portrait"
+}
