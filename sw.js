@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rd-quiz-pwa-v1';
+const CACHE_NAME = 'rd-quiz-pwa-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -27,15 +27,18 @@ self.addEventListener('fetch', (event) => {
   if (url.includes('script.google.com') || url.includes('script.googleusercontent.com')) {
     return;
   }
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((res) => {
-        if (event.request.method === 'GET' && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return res;
-      });
-    }).catch(() => caches.match('./index.html'))
-  );
+  // オンライン時は最新ファイルを優先取得し、オフライン時はキャッシュから起動
+  if (event.request.method === 'GET') {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+    );
+  }
 });

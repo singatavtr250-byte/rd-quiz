@@ -355,6 +355,30 @@
     .opt-btn.selected { border-color: var(--primary); background: var(--primary-light); }
     .opt-btn.correct { border-color: var(--success); background: var(--success-bg); }
     .opt-btn.wrong { border-color: var(--danger); background: var(--danger-bg); }
+    .opt-btn.dimmed { opacity: 0.55; }
+
+    .opt-btn.correct .opt-num { background: var(--success); color: #ffffff; border-color: var(--success); }
+    .opt-btn.wrong .opt-num { background: var(--danger); color: #ffffff; border-color: var(--danger); }
+
+    .opt-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .opt-judge-tag {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-top: 2px;
+    }
+
+    .opt-judge-tag.ok { background: var(--success); color: #ffffff; }
+    .opt-judge-tag.ng { background: var(--danger); color: #ffffff; }
 
     .opt-num {
       flex-shrink: 0;
@@ -428,19 +452,48 @@
 
     /* 解説3ブロック */
     .result-banner {
-      padding: 11px 14px;
+      padding: 14px 16px;
       border-radius: 12px;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 19px;
       margin: 14px 0 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+      border-width: 2px;
+      border-style: solid;
+      scroll-margin-top: calc(70px + var(--safe-top));
     }
 
-    .result-banner.ok { background: var(--success-bg); color: var(--success); border: 1px solid var(--success); }
-    .result-banner.ng { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger); }
-    .result-banner.self { background: var(--primary-light); color: var(--primary-text); border: 1px solid var(--primary); }
+    .result-banner.ok { background: var(--success-bg); color: var(--success); border-color: var(--success); }
+    .result-banner.ng { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+    .result-banner.self { background: var(--primary-light); color: var(--primary-text); border-color: var(--primary); }
+
+    .judge-pop {
+      position: fixed;
+      top: calc(68px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 24px;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: 900;
+      color: #ffffff;
+      z-index: 210;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+      white-space: nowrap;
+      animation: judgePopIn 0.18s ease-out;
+    }
+
+    .judge-pop.ok { background: var(--success); }
+    .judge-pop.ng { background: var(--danger); }
+
+    @keyframes judgePopIn {
+      from { opacity: 0; transform: translate(-50%, -10px) scale(0.9); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
 
     .exp-block {
       border-radius: 12px;
@@ -781,6 +834,7 @@
 </div>
 
 <div class="toast hidden" id="toast"></div>
+<div class="judge-pop hidden" id="judgePop"></div>
 
 <script>
 // ===== 内蔵デモデータ（GAS連携前の動作確認用・全5形式） =====
@@ -1225,6 +1279,7 @@ function renderCurrentQuestion() {
 
   document.getElementById('qText').innerHTML = escapeHtml(q.question);
   document.getElementById('explainArea').classList.add('hidden');
+  document.getElementById('judgePop')?.classList.add('hidden');
 
   const ansArea = document.getElementById('answerArea');
   const footer = document.getElementById('quizFooter');
@@ -1247,15 +1302,26 @@ function renderCurrentQuestion() {
     footer.classList.remove('hidden');
     footer.innerHTML = `<button class="btn btn-primary" onclick="submitMulti()">選択した内容で解答する</button>`;
   } else if (q.type === '計算') {
-    ansArea.innerHTML = `
-      <div class="calc-display" id="calcDisplay">0</div>
-      <div class="numpad">
-        ${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k =>
-          `<button class="num-key" onclick="pressCalcKey('${k}')">${k}</button>`
-        ).join('')}
-      </div>`;
-    footer.classList.remove('hidden');
-    footer.innerHTML = `<button class="btn btn-primary" onclick="submitCalc()">この数値で解答する</button>`;
+    const parsedCalc = parseSingleNumericAnswer(q.answer);
+    if (parsedCalc) {
+      const unitBadge = parsedCalc.unit ? `<span style="font-size:14px; font-weight:700; color:var(--text-sub); margin-left:6px;">${escapeHtml(parsedCalc.unit)}</span>` : '';
+      ansArea.innerHTML = `
+        <div class="calc-display"><span id="calcDisplay">0</span>${unitBadge}</div>
+        <div class="numpad">
+          ${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k =>
+            `<button class="num-key" onclick="pressCalcKey('${k}')">${k}</button>`
+          ).join('')}
+        </div>`;
+      footer.classList.remove('hidden');
+      footer.innerHTML = `<button class="btn btn-primary" onclick="submitCalc()">この数値で解答する</button>`;
+    } else {
+      ansArea.innerHTML = `
+        <div class="card" style="text-align:center; color:var(--text-sub); font-size:13.5px;">
+          複数項目の計算問題です。<br>頭の中やメモで数値を算出してから「答えと解説を見る」を押して自己採点してください。
+        </div>`;
+      footer.classList.remove('hidden');
+      footer.innerHTML = `<button class="btn btn-primary" onclick="revealRecall()">答えと解説を見る</button>`;
+    }
   } else if (q.type === '想起') {
     ansArea.innerHTML = `
       <div class="card" style="text-align:center; color:var(--text-sub); font-size:13.5px;">
@@ -1274,6 +1340,53 @@ function renderCurrentQuestion() {
   }
 }
 
+function markOptionButton(idx, stateType, tagText) {
+  const btn = document.getElementById(`optBtn_${idx}`);
+  if (!btn) return;
+  btn.classList.remove('selected');
+  if (stateType === 'correct') {
+    btn.classList.add('correct');
+    const numEl = btn.querySelector('.opt-num');
+    if (numEl) numEl.textContent = '✓';
+  } else if (stateType === 'wrong') {
+    btn.classList.add('wrong');
+    const numEl = btn.querySelector('.opt-num');
+    if (numEl) numEl.textContent = '✕';
+  }
+  if (tagText) {
+    const tag = document.createElement('span');
+    tag.className = 'opt-judge-tag ' + (stateType === 'correct' ? 'ok' : 'ng');
+    tag.textContent = tagText;
+    const textSpan = btn.querySelector('span:last-child');
+    if (textSpan && !btn.querySelector('.opt-body')) {
+      const wrap = document.createElement('span');
+      wrap.className = 'opt-body';
+      textSpan.parentNode.insertBefore(wrap, textSpan);
+      wrap.appendChild(textSpan);
+      wrap.appendChild(tag);
+    } else if (btn.querySelector('.opt-body')) {
+      btn.querySelector('.opt-body').appendChild(tag);
+    }
+  }
+}
+
+function dimUnmarkedOptions() {
+  document.querySelectorAll('#answerArea .opt-btn').forEach(btn => {
+    if (!btn.classList.contains('correct') && !btn.classList.contains('wrong')) {
+      btn.classList.add('dimmed');
+    }
+  });
+}
+
+function showJudgePop(ok) {
+  const el = document.getElementById('judgePop');
+  if (!el) return;
+  el.className = 'judge-pop ' + (ok ? 'ok' : 'ng');
+  el.textContent = ok ? '⭕ 正解！' : '❌ 不正解';
+  clearTimeout(window._judgePopTimer);
+  window._judgePopTimer = setTimeout(() => el.classList.add('hidden'), 1300);
+}
+
 // ===== 5形式の解答処理 =====
 function submitSingle(idx) {
   if (state.session.answered) return;
@@ -1281,10 +1394,15 @@ function submitSingle(idx) {
   const ansNum = Number(normalizeAnswerStr(q.answer));
   const ok = idx === ansNum;
 
-  document.getElementById(`optBtn_${idx}`)?.classList.add(ok ? 'correct' : 'wrong');
-  if (!ok) document.getElementById(`optBtn_${ansNum}`)?.classList.add('correct');
+  if (ok) {
+    markOptionButton(idx, 'correct', '⭕ あなたの解答・正解');
+  } else {
+    markOptionButton(idx, 'wrong', '❌ あなたの解答（不正解）');
+    markOptionButton(ansNum, 'correct', '⭕ 正解');
+  }
+  dimUnmarkedOptions();
 
-  showExplanation(ok, `正解：${ansNum}`);
+  showExplanation(ok, ok ? `正解：${ansNum}` : `あなたの解答：${idx} ／ 正解：${ansNum}`);
 }
 
 function submitOX(val) {
@@ -1331,13 +1449,17 @@ function submitMulti() {
   const userArr = Array.from(set).sort((a,b) => a - b);
   const ok = JSON.stringify(correctArr) === JSON.stringify(userArr);
 
-  // ハイライト
-  correctArr.forEach(n => document.getElementById(`optBtn_${n}`)?.classList.add('correct'));
-  userArr.forEach(n => {
-    if (!correctArr.includes(n)) document.getElementById(`optBtn_${n}`)?.classList.add('wrong');
+  // ハイライト＆ラベル付与
+  correctArr.forEach(n => {
+    const picked = userArr.includes(n);
+    markOptionButton(n, 'correct', picked ? '⭕ 正解（選択済）' : '⭕ 正解（未選択）');
   });
+  userArr.forEach(n => {
+    if (!correctArr.includes(n)) markOptionButton(n, 'wrong', '❌ 不正解（選択済）');
+  });
+  dimUnmarkedOptions();
 
-  showExplanation(ok, `正解：${correctArr.join(', ')}`);
+  showExplanation(ok, ok ? `正解：${correctArr.join(', ')}` : `あなた：${userArr.join(', ')} ／ 正解：${correctArr.join(', ')}`);
 }
 
 function pressCalcKey(key) {
@@ -1354,11 +1476,21 @@ function pressCalcKey(key) {
   document.getElementById('calcDisplay').textContent = v || '0';
 }
 
+function parseSingleNumericAnswer(ans) {
+  const norm = normalizeAnswerStr(ans);
+  const m = norm.match(/^(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*([a-zA-Z%\/μµ°℃\-]*)$/);
+  if (!m) return null;
+  const num = parseFloat(m[1].replace(/,/g, ''));
+  if (isNaN(num)) return null;
+  return { num, unit: m[2] || '' };
+}
+
 function submitCalc() {
   if (state.session.answered) return;
   const q = state.session.queue[state.session.index].q;
   const userVal = parseFloat(state.session.calcValue || '0');
-  const ansVal = parseFloat(normalizeAnswerStr(q.answer));
+  const parsed = parseSingleNumericAnswer(q.answer);
+  const ansVal = parsed ? parsed.num : parseFloat(normalizeAnswerStr(q.answer).replace(/,/g, ''));
   const ok = !isNaN(userVal) && !isNaN(ansVal) && Math.abs(userVal - ansVal) < 0.001;
   showExplanation(ok, `正解：${q.answer}`);
 }
@@ -1385,9 +1517,11 @@ function showExplanation(isCorrect, answerLabel) {
   if (isCorrect === true) {
     banner.className = 'result-banner ok';
     banner.innerHTML = `<span>⭕ 正解！</span><span style="font-size:13px;">${escapeHtml(answerLabel)}</span>`;
+    showJudgePop(true);
   } else if (isCorrect === false) {
     banner.className = 'result-banner ng';
     banner.innerHTML = `<span>❌ 不正解</span><span style="font-size:13px;">${escapeHtml(answerLabel)}</span>`;
+    showJudgePop(false);
   } else {
     banner.className = 'result-banner self';
     banner.innerHTML = `<span>💡 自己採点してください</span>`;
