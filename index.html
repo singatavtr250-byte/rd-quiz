@@ -550,7 +550,7 @@
     .rate-grid-2 { grid-template-columns: 1fr 1fr; }
     .rate-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
 
-    /* カンペ */
+    /* 臨床早見表 */
     .chip-row {
       display: flex;
       gap: 6px;
@@ -717,7 +717,7 @@
       </div>
     </section>
 
-    <!-- タブ2：逆引きカンペ -->
+    <!-- タブ2：臨床早見表 -->
     <section id="viewNotes" class="hidden">
       <div class="card" style="padding:10px;">
         <input type="text" id="noteSearch" placeholder="キーワード検索（例：カリウム、カフェイン、糖質）" oninput="renderNotes()">
@@ -815,7 +815,7 @@
       <span class="nav-icon">📝</span><span>ドリル</span>
     </button>
     <button class="nav-item" id="navNotes" onclick="switchTab('notes')">
-      <span class="nav-icon">📖</span><span>逆引きカンペ</span>
+      <span class="nav-icon">📖</span><span>臨床早見表</span>
     </button>
     <button class="nav-item" id="navSettings" onclick="switchTab('settings')">
       <span class="nav-icon">⚙️</span><span>設定・同期</span>
@@ -1683,7 +1683,7 @@ function saveFlag() {
   backgroundSync();
 }
 
-// ===== 逆引きカンペ =====
+// ===== 臨床早見表 =====
 function renderNoteChips() {
   const cats = ['ALL', ...Array.from(new Set(state.notes.map(n => n.category)))];
   const container = document.getElementById('noteChips');
@@ -1713,7 +1713,7 @@ function renderNotes() {
 
   const el = document.getElementById('noteList');
   if (list.length === 0) {
-    el.innerHTML = `<div class="card" style="text-align:center; color:var(--text-sub);">該当するカンペがありません</div>`;
+    el.innerHTML = `<div class="card" style="text-align:center; color:var(--text-sub);">該当する早見表データがありません</div>`;
     return;
   }
 
@@ -1766,7 +1766,7 @@ async function syncWithGas() {
       saveFlagsLocal();
     }
 
-    // 2. 最新の問題・カンペ・履歴を取得
+    // 2. 最新の問題・臨床早見表・履歴を取得
     const res = await fetch(url);
     const data = await res.json();
     if (data.status !== 'ok') throw new Error(data.message || '同期エラー');
@@ -1831,7 +1831,7 @@ async function backgroundSync() {
 function updateLastSyncText() {
   const t = localStorage.getItem(LS_KEYS.LAST_SYNC);
   document.getElementById('lastSyncInfo').textContent = t
-    ? `最終同期：${t}（問題 ${state.questions.length}問 / カンペ ${state.notes.length}件）`
+    ? `最終同期：${t}（問題 ${state.questions.length}問 / 早見表 ${state.notes.length}件）`
     : '未同期（内蔵サンプル5問で動作中）';
 }
 
