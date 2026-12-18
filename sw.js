@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rd-quiz-pwa-v5';
+const CACHE_NAME = 'rd-quiz-pwa-v6';
 const ASSETS = [
   './',
   './index.html',

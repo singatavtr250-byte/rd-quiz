@@ -70,16 +70,22 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    html, body {
+    html {
       margin: 0;
       padding: 0;
-      height: 100%;
+      background: var(--bg);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
       font-size: 15px;
       line-height: 1.6;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     .app-shell {
@@ -652,23 +658,23 @@
       </div>
 
       <div class="card">
-        <div class="section-title">隙間時間クイック開始</div>
+        <div class="section-title">クイック開始</div>
         <div class="quick-grid">
           <button class="btn btn-primary" onclick="startSession('due', 10)">
             今日の復習
             <span class="btn-sub" id="dueBtnSub">忘却曲線ベース</span>
           </button>
           <button class="btn btn-primary" onclick="startSession('quick', 5)">
-            サクッと5問
+            5問演習
             <span class="btn-sub">未学習・復習優先</span>
           </button>
           <button class="btn btn-outline" onclick="startSession('quick', 10)">
-            しっかり10問
+            10問演習
             <span class="btn-sub">全範囲ランダム混在</span>
           </button>
           <button class="btn btn-outline" onclick="startSession('weak', 10)">
-            苦手・誤答集中
-            <span class="btn-sub">ミス・迷った問題</span>
+            弱点・誤答復習
+            <span class="btn-sub">誤答・要復習問題</span>
           </button>
         </div>
       </div>
@@ -761,7 +767,7 @@
           <span class="badge" id="qCatBadge">カテゴリ</span>
           <span class="badge badge-gray" id="qTypeBadge">単一</span>
           <span class="badge badge-gray" id="qLevelBadge">実践</span>
-          <span class="badge badge-revenge hidden" id="qRevengeBadge">リベンジ</span>
+          <span class="badge badge-revenge hidden" id="qRevengeBadge">再出題</span>
           <button class="flag-btn" id="qFlagBtn" onclick="openFlagModal()">要修正</button>
         </div>
         <p class="question-text" id="qText"></p>
@@ -797,7 +803,7 @@
         <div style="font-size:13px; color:var(--text-sub);" id="resSub">お疲れさまでした</div>
       </div>
       <div class="quick-grid">
-        <button class="btn btn-primary" onclick="restartLastMode()">もう1セット</button>
+        <button class="btn btn-primary" onclick="restartLastMode()">次のセットへ</button>
         <button class="btn btn-outline" onclick="backToHome()">ホームへ戻る</button>
       </div>
     </section>
@@ -1150,7 +1156,7 @@ function startSession(mode, count) {
       return p && (p.wrong > 0 || p.lastResult === 'hard' || p.lastResult === 'wrong');
     });
     if (pool.length === 0) {
-      showToast('苦手・誤答履歴がまだないため全範囲から出題します');
+      showToast('誤答・要復習の履歴がまだないため全範囲から出題します');
       pool = shuffle(state.questions);
     } else {
       pool = shuffle(pool);
@@ -1245,6 +1251,20 @@ function backToHome() {
   switchTab('home');
 }
 
+function scrollToTop() {
+  clearTimeout(window._explainScrollTimer);
+  const reset = () => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+  reset();
+  requestAnimationFrame(() => {
+    reset();
+    setTimeout(reset, 40);
+  });
+}
+
 // ===== 問題描画 =====
 function renderCurrentQuestion() {
   const s = state.session;
@@ -1260,7 +1280,8 @@ function renderCurrentQuestion() {
   s.selectedMulti = new Set();
   s.calcValue = '';
 
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  clearTimeout(window._explainScrollTimer);
+  clearTimeout(window._judgePopTimer);
 
   // 進捗バー
   const pct = Math.round((s.index / s.queue.length) * 100);
@@ -1338,6 +1359,8 @@ function renderCurrentQuestion() {
         <span>${escapeHtml(o.text)}</span>
       </button>`).join('') + `</div>`;
   }
+
+  scrollToTop();
 }
 
 function markOptionButton(idx, stateType, tagText) {
@@ -1545,26 +1568,28 @@ function showExplanation(isCorrect, answerLabel) {
   if (isCorrect === true) {
     footer.innerHTML = `
       <div class="rate-grid rate-grid-2">
-        <button class="btn btn-warn" onclick="rateAndNext('hard')">迷った<span class="btn-sub">2日後に再確認</span></button>
-        <button class="btn btn-success" onclick="rateAndNext('easy')">余裕で正解<span class="btn-sub">間隔を伸ばす</span></button>
+        <button class="btn btn-warn" onclick="rateAndNext('hard')">要復習<span class="btn-sub">2日後に再確認</span></button>
+        <button class="btn btn-success" onclick="rateAndNext('easy')">理解済み<span class="btn-sub">復習間隔を延長</span></button>
       </div>`;
   } else if (isCorrect === false) {
     footer.innerHTML = `
       <button class="btn btn-danger" onclick="rateAndNext('wrong')">
         次へ進む
-        <span class="btn-sub">セット末尾でリベンジ＋翌日復習</span>
+        <span class="btn-sub">セット最後に再出題・翌日復習</span>
       </button>`;
   } else {
-    // 想起カード
+    // 想起カード・複数項目計算
     footer.innerHTML = `
       <div class="rate-grid rate-grid-3">
-        <button class="btn btn-danger" onclick="rateAndNext('wrong')">不可<span class="btn-sub">再挑戦</span></button>
-        <button class="btn btn-warn" onclick="rateAndNext('hard')">微妙<span class="btn-sub">2日後</span></button>
-        <button class="btn btn-success" onclick="rateAndNext('easy')">完璧<span class="btn-sub">間隔延長</span></button>
+        <button class="btn btn-danger" onclick="rateAndNext('wrong')">未定着<span class="btn-sub">再出題</span></button>
+        <button class="btn btn-warn" onclick="rateAndNext('hard')">要復習<span class="btn-sub">2日後</span></button>
+        <button class="btn btn-success" onclick="rateAndNext('easy')">理解済み<span class="btn-sub">間隔延長</span></button>
       </div>`;
   }
 
-  setTimeout(() => {
+  clearTimeout(window._explainScrollTimer);
+  window._explainScrollTimer = setTimeout(() => {
+    if (!state.session.answered) return;
     document.getElementById('resultBanner').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 60);
 }
@@ -1623,6 +1648,7 @@ function finishSession() {
   const rate = s.initialTotal > 0 ? Math.round((s.firstTryCorrect / s.initialTotal) * 100) : 0;
   document.getElementById('resSub').textContent = `初回正答率 ${rate}% ・ 復習スケジュールを更新しました`;
 
+  scrollToTop();
   backgroundSync();
 }
 
