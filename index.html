@@ -664,13 +664,13 @@
             今日の復習
             <span class="btn-sub" id="dueBtnSub">忘却曲線ベース</span>
           </button>
-          <button class="btn btn-primary" onclick="startSession('quick', 5)">
-            5問演習
-            <span class="btn-sub">未学習・復習優先</span>
+          <button class="btn btn-primary" onclick="startSession('unseen', 5)">
+            未学習5問
+            <span class="btn-sub" id="unseenBtnSub">未学習からランダム</span>
           </button>
-          <button class="btn btn-outline" onclick="startSession('quick', 10)">
-            10問演習
-            <span class="btn-sub">全範囲ランダム混在</span>
+          <button class="btn btn-outline" onclick="startSession('random', 10)">
+            ランダム10問
+            <span class="btn-sub">全範囲から完全ランダム</span>
           </button>
           <button class="btn btn-outline" onclick="startSession('weak', 10)">
             弱点・誤答復習
@@ -702,6 +702,15 @@
             <option value="複数">複数選択</option>
             <option value="計算">数値・計算ドリル</option>
             <option value="想起">想起カード（自己採点）</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">出題対象</label>
+          <select id="filterStatus">
+            <option value="unseen_first" selected>未学習を優先</option>
+            <option value="unseen_only">未学習のみ</option>
+            <option value="all">すべて（完全ランダム）</option>
+            <option value="weak_only">誤答・要復習のみ</option>
           </select>
         </div>
         <div class="form-row">
@@ -959,7 +968,8 @@ const LS_KEYS = {
   NOTES: 'rd_quiz_notes',
   PROGRESS: 'rd_quiz_progress',
   PENDING_FLAGS: 'rd_quiz_pending_flags',
-  LAST_SYNC: 'rd_quiz_last_sync'
+  LAST_SYNC: 'rd_quiz_last_sync',
+  RECENT_IDS: 'rd_quiz_recent_ids'
 };
 
 let state = {
@@ -967,9 +977,10 @@ let state = {
   notes: [],
   progress: {},
   pendingFlags: [],
+  recentIds: [],
   activeNoteCat: 'ALL',
   session: {
-    mode: 'quick',
+    mode: 'unseen',
     count: 5,
     queue: [],
     index: 0,
@@ -1003,15 +1014,18 @@ function loadLocalData() {
     const n = JSON.parse(localStorage.getItem(LS_KEYS.NOTES) || 'null');
     const p = JSON.parse(localStorage.getItem(LS_KEYS.PROGRESS) || '{}');
     const f = JSON.parse(localStorage.getItem(LS_KEYS.PENDING_FLAGS) || '[]');
+    const r = JSON.parse(localStorage.getItem(LS_KEYS.RECENT_IDS) || '[]');
     state.questions = Array.isArray(q) && q.length > 0 ? q : DEMO_QUESTIONS;
     state.notes = Array.isArray(n) && n.length > 0 ? n : DEMO_NOTES;
     state.progress = p || {};
     state.pendingFlags = Array.isArray(f) ? f : [];
+    state.recentIds = Array.isArray(r) ? r : [];
   } catch (e) {
     state.questions = DEMO_QUESTIONS;
     state.notes = DEMO_NOTES;
     state.progress = {};
     state.pendingFlags = [];
+    state.recentIds = [];
   }
 
   const savedUrl = localStorage.getItem(LS_KEYS.GAS_URL) || '';
@@ -1056,13 +1070,37 @@ function normalizeAnswerStr(str) {
     .trim();
 }
 
+function randomFloat() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(randomFloat() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+function rememberRecentIds(ids) {
+  const merged = [...state.recentIds.filter(id => !ids.includes(id)), ...ids];
+  state.recentIds = merged.slice(-40);
+  try {
+    localStorage.setItem(LS_KEYS.RECENT_IDS, JSON.stringify(state.recentIds));
+  } catch (e) {}
+}
+
+function pickWithoutRecent(candidates, count) {
+  const recentSet = new Set(state.recentIds);
+  const fresh = shuffle(candidates.filter(q => !recentSet.has(q.id)));
+  const recent = shuffle(candidates.filter(q => recentSet.has(q.id)));
+  return [...fresh, ...recent].slice(0, Math.min(count, candidates.length));
 }
 
 function showToast(msg) {
@@ -1102,11 +1140,13 @@ function switchTab(tab) {
 function renderHome() {
   const today = todayStr(0);
   let dueCount = 0;
+  let unseenCount = 0;
   let totalCorrect = 0;
   let totalWrong = 0;
 
   state.questions.forEach(q => {
     const p = state.progress[q.id];
+    if (!p) unseenCount++;
     if (p && p.nextDue && p.nextDue <= today) dueCount++;
     if (p) {
       totalCorrect += Number(p.correct || 0);
@@ -1119,6 +1159,10 @@ function renderHome() {
   const totalAns = totalCorrect + totalWrong;
   document.getElementById('statAcc').textContent = totalAns > 0 ? Math.round((totalCorrect / totalAns) * 100) + '%' : '--%';
   document.getElementById('dueBtnSub').textContent = dueCount > 0 ? `${dueCount}問が復習時期` : '復習完了（未学習から出題）';
+  const unseenEl = document.getElementById('unseenBtnSub');
+  if (unseenEl) {
+    unseenEl.textContent = unseenCount > 0 ? `未学習 ${unseenCount}問から出題` : '全問学習済（ランダム出題）';
+  }
 }
 
 function populateCategoryFilters() {
@@ -1143,37 +1187,51 @@ function updateCat2Options() {
 // ===== セッション生成 =====
 function startSession(mode, count) {
   const today = todayStr(0);
-  let pool = [];
+  let picked = [];
 
   if (mode === 'due') {
     const due = state.questions.filter(q => state.progress[q.id] && state.progress[q.id].nextDue <= today);
     const unseen = state.questions.filter(q => !state.progress[q.id]);
-    pool = [...shuffle(due), ...shuffle(unseen)];
-    if (pool.length === 0) pool = shuffle(state.questions);
+    const duePick = pickWithoutRecent(due, count);
+    if (duePick.length < count) {
+      const remain = count - duePick.length;
+      const unseenPick = pickWithoutRecent(unseen, remain);
+      picked = [...duePick, ...unseenPick];
+    } else {
+      picked = duePick;
+    }
+    if (picked.length === 0) picked = pickWithoutRecent(state.questions, count);
+  } else if (mode === 'unseen') {
+    const unseen = state.questions.filter(q => !state.progress[q.id]);
+    if (unseen.length > 0) {
+      picked = pickWithoutRecent(unseen, count);
+    } else {
+      showToast('全問学習済みのため全範囲からランダム出題します');
+      picked = pickWithoutRecent(state.questions, count);
+    }
   } else if (mode === 'weak') {
-    pool = state.questions.filter(q => {
+    const weak = state.questions.filter(q => {
       const p = state.progress[q.id];
       return p && (p.wrong > 0 || p.lastResult === 'hard' || p.lastResult === 'wrong');
     });
-    if (pool.length === 0) {
+    if (weak.length === 0) {
       showToast('誤答・要復習の履歴がまだないため全範囲から出題します');
-      pool = shuffle(state.questions);
+      picked = pickWithoutRecent(state.questions, count);
     } else {
-      pool = shuffle(pool);
+      picked = pickWithoutRecent(weak, count);
     }
   } else {
-    // quick: 復習期日到来 → 未学習 → ランダムの優先順
-    const due = shuffle(state.questions.filter(q => state.progress[q.id] && state.progress[q.id].nextDue <= today));
-    const unseen = shuffle(state.questions.filter(q => !state.progress[q.id]));
-    const rest = shuffle(state.questions.filter(q => state.progress[q.id] && state.progress[q.id].nextDue > today));
-    pool = [...due, ...unseen, ...rest];
+    // random: 全登録問題から直近出題を避けて完全ランダム
+    picked = pickWithoutRecent(state.questions, count);
   }
 
-  const selected = pool.slice(0, Math.min(count, pool.length)).map(q => ({ q, isRevenge: false }));
+  const selected = picked.map(q => ({ q, isRevenge: false }));
   if (selected.length === 0) {
     showToast('出題できる問題がありません');
     return;
   }
+
+  rememberRecentIds(picked.map(q => q.id));
 
   state.session = {
     mode,
@@ -1194,21 +1252,51 @@ function startFilteredSession() {
   const c1 = document.getElementById('filterCat1').value;
   const c2 = document.getElementById('filterCat2').value;
   const tp = document.getElementById('filterType').value;
+  const st = document.getElementById('filterStatus')?.value || 'unseen_first';
   const cnt = Number(document.getElementById('filterCount').value || 10);
 
-  let pool = state.questions.filter(q => {
+  let base = state.questions.filter(q => {
     if (c1 !== 'ALL' && q.cat1 !== c1) return false;
     if (c2 !== 'ALL' && q.cat2 !== c2) return false;
     if (tp !== 'ALL' && q.type !== tp) return false;
     return true;
   });
 
-  if (pool.length === 0) {
+  if (base.length === 0) {
     showToast('条件に一致する問題がありません');
     return;
   }
 
-  pool = shuffle(pool).slice(0, Math.min(cnt, pool.length)).map(q => ({ q, isRevenge: false }));
+  let picked = [];
+  if (st === 'unseen_only') {
+    const unseen = base.filter(q => !state.progress[q.id]);
+    if (unseen.length === 0) {
+      showToast('この条件に未学習の問題はありません');
+      return;
+    }
+    picked = pickWithoutRecent(unseen, cnt);
+  } else if (st === 'weak_only') {
+    const weak = base.filter(q => {
+      const p = state.progress[q.id];
+      return p && (p.wrong > 0 || p.lastResult === 'hard' || p.lastResult === 'wrong');
+    });
+    if (weak.length === 0) {
+      showToast('この条件に誤答・要復習の問題はありません');
+      return;
+    }
+    picked = pickWithoutRecent(weak, cnt);
+  } else if (st === 'unseen_first') {
+    const unseen = base.filter(q => !state.progress[q.id]);
+    const seen = base.filter(q => Boolean(state.progress[q.id]));
+    const p1 = pickWithoutRecent(unseen, cnt);
+    const p2 = p1.length < cnt ? pickWithoutRecent(seen, cnt - p1.length) : [];
+    picked = [...p1, ...p2];
+  } else {
+    picked = pickWithoutRecent(base, cnt);
+  }
+
+  rememberRecentIds(picked.map(q => q.id));
+  const pool = picked.map(q => ({ q, isRevenge: false }));
   state.session = {
     mode: 'filtered',
     count: cnt,
@@ -1800,7 +1888,11 @@ async function syncWithGas() {
     renderNotes();
     showToast(`同期完了（問題 ${state.questions.length}問）`);
   } catch (err) {
-    showToast('同期失敗：オフラインかURLを確認してください');
+    if (err && err.name === 'QuotaExceededError') {
+      showToast('端末の保存容量上限に達しました（IndexedDB対応が必要です）');
+    } else {
+      showToast('同期失敗：オフラインかURLを確認してください');
+    }
     console.error(err);
   } finally {
     syncBtn.textContent = '同期';
