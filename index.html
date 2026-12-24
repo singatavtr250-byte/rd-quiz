@@ -1353,6 +1353,16 @@ function scrollToTop() {
   });
 }
 
+function hasOptionNumberRef(expDiff) {
+  return /(選択肢[1-4]|(^|[。、\s（(])[1-4][はも・])/.test(String(expDiff || ''));
+}
+
+function buildDisplayOptions(q) {
+  const valid = q.options.map((t, i) => ({ origIdx: i + 1, text: t })).filter(o => o.text);
+  const ordered = hasOptionNumberRef(q.expDiff) ? valid : shuffle(valid);
+  return ordered.map((o, i) => ({ origIdx: o.origIdx, displayIdx: i + 1, text: o.text }));
+}
+
 // ===== 問題描画 =====
 function renderCurrentQuestion() {
   const s = state.session;
@@ -1367,6 +1377,7 @@ function renderCurrentQuestion() {
   s.isCorrect = false;
   s.selectedMulti = new Set();
   s.calcValue = '';
+  s.displayOptions = [];
 
   clearTimeout(window._explainScrollTimer);
   clearTimeout(window._judgePopTimer);
@@ -1402,10 +1413,11 @@ function renderCurrentQuestion() {
         <button class="ox-btn" id="oxBtn2" onclick="submitOX('×')">×</button>
       </div>`;
   } else if (q.type === '複数') {
-    const validOpts = q.options.map((t, i) => ({ idx: i + 1, text: t })).filter(o => o.text);
-    ansArea.innerHTML = `<div class="options-wrap">` + validOpts.map(o => `
-      <button class="opt-btn" id="optBtn_${o.idx}" onclick="toggleMulti(${o.idx})">
-        <span class="opt-num">${o.idx}</span>
+    const dispOpts = buildDisplayOptions(q);
+    s.displayOptions = dispOpts;
+    ansArea.innerHTML = `<div class="options-wrap">` + dispOpts.map(o => `
+      <button class="opt-btn" id="optBtn_${o.displayIdx}" onclick="toggleMulti(${o.displayIdx})">
+        <span class="opt-num">${o.displayIdx}</span>
         <span>${escapeHtml(o.text)}</span>
       </button>`).join('') + `</div>`;
     footer.classList.remove('hidden');
@@ -1440,10 +1452,11 @@ function renderCurrentQuestion() {
     footer.innerHTML = `<button class="btn btn-primary" onclick="revealRecall()">答えと解説を見る</button>`;
   } else {
     // 単一選択（デフォルト）
-    const validOpts = q.options.map((t, i) => ({ idx: i + 1, text: t })).filter(o => o.text);
-    ansArea.innerHTML = `<div class="options-wrap">` + validOpts.map(o => `
-      <button class="opt-btn" id="optBtn_${o.idx}" onclick="submitSingle(${o.idx})">
-        <span class="opt-num">${o.idx}</span>
+    const dispOpts = buildDisplayOptions(q);
+    s.displayOptions = dispOpts;
+    ansArea.innerHTML = `<div class="options-wrap">` + dispOpts.map(o => `
+      <button class="opt-btn" id="optBtn_${o.displayIdx}" onclick="submitSingle(${o.displayIdx})">
+        <span class="opt-num">${o.displayIdx}</span>
         <span>${escapeHtml(o.text)}</span>
       </button>`).join('') + `</div>`;
   }
@@ -1499,21 +1512,24 @@ function showJudgePop(ok) {
 }
 
 // ===== 5形式の解答処理 =====
-function submitSingle(idx) {
+function submitSingle(displayIdx) {
   if (state.session.answered) return;
   const q = state.session.queue[state.session.index].q;
-  const ansNum = Number(normalizeAnswerStr(q.answer));
-  const ok = idx === ansNum;
+  const ansOrig = Number(normalizeAnswerStr(q.answer));
+  const dispOpts = state.session.displayOptions || [];
+  const corOpt = dispOpts.find(o => o.origIdx === ansOrig);
+  const corDispIdx = corOpt ? corOpt.displayIdx : ansOrig;
+  const ok = displayIdx === corDispIdx;
 
   if (ok) {
-    markOptionButton(idx, 'correct', '⭕ あなたの解答・正解');
+    markOptionButton(displayIdx, 'correct', '⭕ あなたの解答・正解');
   } else {
-    markOptionButton(idx, 'wrong', '❌ あなたの解答（不正解）');
-    markOptionButton(ansNum, 'correct', '⭕ 正解');
+    markOptionButton(displayIdx, 'wrong', '❌ あなたの解答（不正解）');
+    markOptionButton(corDispIdx, 'correct', '⭕ 正解');
   }
   dimUnmarkedOptions();
 
-  showExplanation(ok, ok ? `正解：${ansNum}` : `あなたの解答：${idx} ／ 正解：${ansNum}`);
+  showExplanation(ok, ok ? `正解：${corDispIdx}` : `あなたの解答：${displayIdx} ／ 正解：${corDispIdx}`);
 }
 
 function submitOX(val) {
@@ -1556,7 +1572,11 @@ function submitMulti() {
     return;
   }
   const q = state.session.queue[state.session.index].q;
-  const correctArr = normalizeAnswerStr(q.answer).split(/[,、\s]+/).map(Number).filter(Boolean).sort((a,b) => a - b);
+  const correctOrigArr = normalizeAnswerStr(q.answer).split(/[,、\s]+/).map(Number).filter(Boolean);
+  const dispOpts = state.session.displayOptions || [];
+  const correctArr = dispOpts.length > 0
+    ? dispOpts.filter(o => correctOrigArr.includes(o.origIdx)).map(o => o.displayIdx).sort((a,b) => a - b)
+    : correctOrigArr.sort((a,b) => a - b);
   const userArr = Array.from(set).sort((a,b) => a - b);
   const ok = JSON.stringify(correctArr) === JSON.stringify(userArr);
 
