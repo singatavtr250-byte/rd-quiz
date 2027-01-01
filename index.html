@@ -43,6 +43,13 @@
       --fs-exp: 14px;
     }
 
+    body.deck-cardio {
+      --primary: #0369a1;
+      --primary-soft: #bae6fd;
+      --primary-light: #e0f2fe;
+      --primary-text: #075985;
+    }
+
     body.font-large {
       --fs-body: 16.5px;
       --fs-q: 18px;
@@ -75,6 +82,13 @@
         --exp-tip-bg: #064e3b;
         --exp-tip-bd: #34d399;
         --shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+      }
+
+      body.deck-cardio {
+        --primary: #38bdf8;
+        --primary-soft: #075985;
+        --primary-light: #0c4a6e;
+        --primary-text: #bae6fd;
       }
     }
 
@@ -159,6 +173,39 @@
     }
 
     .sync-pill:active { opacity: 0.7; }
+
+    /* DB（デッキ）切替バー */
+    .deck-bar {
+      width: 100%;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .deck-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-sub);
+      border-radius: 10px;
+      padding: 7px 8px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .deck-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
 
     main {
       flex: 1;
@@ -1196,9 +1243,15 @@
 <body>
 <div class="app-shell">
   <header class="top-bar" id="mainHeader">
-    <div class="brand">臨床栄養・指導ドリル</div>
+    <div class="brand" id="brandTitle">臨床栄養・指導ドリル</div>
     <button class="sync-pill" id="syncBtn" onclick="syncWithGas()">同期</button>
   </header>
+
+  <!-- DB切替バー（臨床栄養DB ⇄ 心不全・循環器DB） -->
+  <div class="deck-bar" id="deckBar">
+    <button class="deck-btn active" id="deckBtnNutrition" onclick="switchDeck('nutrition')">臨床栄養DB</button>
+    <button class="deck-btn" id="deckBtnCardiology" onclick="switchDeck('cardiology')">心不全・循環器DB</button>
+  </div>
 
   <main id="mainArea">
     <!-- タブ1：ホーム（ドリル） -->
@@ -1420,9 +1473,9 @@
       </div>
 
       <div class="card">
-        <div class="section-title">Googleスプレッドシート連携（GAS）</div>
+        <div class="section-title" id="gasSectionTitle">Googleスプレッドシート連携（臨床栄養DB）</div>
         <div class="form-row">
-          <label class="form-label">GAS ウェブアプリURL</label>
+          <label class="form-label" id="gasUrlLabel">GAS ウェブアプリURL（臨床栄養DB用）</label>
           <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
         </div>
         <button class="btn btn-primary" onclick="saveGasUrlAndSync()">URLを保存して今すぐ同期</button>
@@ -1430,7 +1483,7 @@
       </div>
 
       <div class="card">
-        <div class="section-title">学習データ・しおり・メモのバックアップ（機種変更用）</div>
+        <div class="section-title" id="backupSectionTitle">学習データ・しおり・メモのバックアップ（現在のDB）</div>
         <div class="quick-grid">
           <button class="btn btn-outline" onclick="exportProgress()">データをコピー</button>
           <button class="btn btn-outline" onclick="importProgress()">データを復元</button>
@@ -1722,6 +1775,103 @@ const DEMO_NOTES = [
   }
 ];
 
+const CARDIO_DEMO_QUESTIONS = [
+  {
+    id: 'HF-DEMO-001',
+    cat1: '1.心臓・血管の解剖と循環生理',
+    cat2: '冠動脈解剖と支配領域',
+    level: '基礎',
+    type: '単一',
+    question: '冠動脈の主要な解剖と支配領域の組み合わせとして、最も適切なものはどれか。',
+    options: [
+      '左前下行枝（LAD）は左室前壁・心室中隔前2/3を灌流し、閉塞すると広範前壁梗塞を起こす。',
+      '左回旋枝（LCX）は洞結節と右室自由壁の大半を灌流し、閉塞すると房室ブロックを起こしやすい。',
+      '右冠動脈（RCA）は左室前壁と心尖部の中核を灌流し、左室収縮能の約70%を単独で担う。',
+      '左冠動脈主幹部（LMT）は右冠動脈と左回旋枝へ分岐し、左室下壁と後壁を中心に灌流する。'
+    ],
+    answer: '1',
+    expCore: '左冠動脈主幹部（LMT）は左前下行枝（LAD）と左回旋枝（LCX）に分岐する。LADは左室前壁・心室中隔前2/3・心尖部を灌流する最重要血管であり、閉塞時は広範前壁梗塞から重症心不全へ至りやすい。RCAは左室下壁・右室・洞結節・房室結節を主に灌流する。',
+    expDiff: '洞結節・房室結節の栄養や徐脈・房室ブロックと関連が深いのはLCXではなくRCAである。左室前壁・心尖部を担うのはLADであり、LMTはLADとLCXに分岐する。',
+    expTip: 'カルテで「LAD #6 99%狭窄」と読めたら左室前壁の最重要血管と即理解し、退院後の厳格な二次予防（減塩・脂質管理・禁煙）へつなげる。',
+    source: '循環器解剖生理学・冠動脈AHA分類',
+    flag: '',
+    memo: ''
+  },
+  {
+    id: 'HF-DEMO-002',
+    cat1: '2.循環器カルテ読解・略語・処置',
+    cat2: '構造的心疾患（SHD）略語',
+    level: '実践',
+    type: '単一',
+    question: '循環器カルテに記載される構造的心疾患（SHD）のカテーテル治療略語のうち、「高齢・高リスクの重症大動脈弁狭窄症（AS）に対して開胸せずカテーテルで人工生体弁を留置する治療」はどれか。',
+    options: [
+      'TEER（MitraClip等による経カテーテル僧帽弁接合不全修復術）',
+      'TAVI／TAVR（経カテーテル大動脈弁留置術）',
+      'EVAR／TEVAR（大動脈瘤に対するステントグラフト内挿術）',
+      'LAAC（心房細動の脳塞栓予防に対する経皮的左心耳閉鎖術）'
+    ],
+    answer: '2',
+    expCore: 'TAVI（米国ではTAVR）は、開胸手術リスクが高い重症大動脈弁狭窄症（AS）に対し、カテーテルで生体弁を留置する低侵襲治療である。高齢・フレイル合併患者が多いため術前後の栄養評価・サルコペニア対策が予後を左右する。',
+    expDiff: 'TEERは僧帽弁閉鎖不全症（MR）へのクリップ修復術、EVAR/TEVARは大動脈瘤ステントグラフト、LAACは左心耳閉鎖術である。',
+    expTip: 'TAVI予定患者は低栄養・フレイル合併率が高いため、術前からのたんぱく質確保・口腔機能確認・術後早期の食事再開支援が鍵となる。',
+    source: '弁膜症治療ガイドライン',
+    flag: '',
+    memo: ''
+  }
+];
+
+const CARDIO_DEMO_NOTES = [
+  {
+    category: '1.心臓・血管の解剖と循環生理',
+    title: '冠動脈支配領域（LMT/LAD/LCX/RCA）＆血行動態基準',
+    value: 'LAD(#6-10)＝前壁・中隔前2/3 ／ LCX(#11-15)＝側壁・後壁 ／ RCA(#1-4)＝下壁・右室・洞/房室結節 ／ Forrester：PCWP 18mmHg・CI 2.2',
+    detail: 'Subset I（正常）・II（肺うっ血単独）・III（低灌流単独）・IV（うっ血＋ショック）。S3（III音）＝うっ血サイン、S4（IV音）＝心室硬化サイン。'
+  },
+  {
+    category: '2.循環器カルテ読解・略語・処置',
+    title: '循環器カルテ・カテ・SHD・外科・補助循環 略語逆引き早見',
+    value: '1〜3VD ／ FFR≦0.80 ／ TIMI 3 ／ TAVI（AS）／ TEER（MR）／ OPCAB ／ IABP・Impella・VA-ECMO',
+    detail: '循環器専用スプレッドシートのGAS URLを設定タブで登録して同期すると、全280問・早見表15件が読み込まれます。'
+  }
+];
+
+// ===== デッキ（DB）定義 =====
+const DECKS = {
+  nutrition: {
+    id: 'nutrition',
+    name: '臨床栄養DB',
+    brandTitle: '臨床栄養・指導ドリル',
+    idbQ: 'questions',
+    idbN: 'notes',
+    prefix: 'rd_quiz_',
+    demoQuestions: DEMO_QUESTIONS,
+    demoNotes: DEMO_NOTES
+  },
+  cardiology: {
+    id: 'cardiology',
+    name: '心不全・循環器DB',
+    brandTitle: '心不全・循環器ドリル',
+    idbQ: 'cardio_questions',
+    idbN: 'cardio_notes',
+    prefix: 'cardio_quiz_',
+    demoQuestions: CARDIO_DEMO_QUESTIONS,
+    demoNotes: CARDIO_DEMO_NOTES
+  }
+};
+
+const GLOBAL_KEYS = {
+  SETTINGS: 'rd_quiz_settings',
+  ACTIVE_DECK: 'rd_active_deck'
+};
+
+function getDeck() {
+  return DECKS[state.activeDeckId] || DECKS.nutrition;
+}
+
+function deckKey(suffix) {
+  return getDeck().prefix + suffix;
+}
+
 // ===== IndexedDBラッパー（大容量2,020問〜対応） =====
 const IDBStore = {
   dbName: 'rd_quiz_db',
@@ -1777,23 +1927,9 @@ const IDBStore = {
   }
 };
 
-// ===== ストレージキーと状態管理 =====
-const LS_KEYS = {
-  GAS_URL: 'rd_quiz_gas_url',
-  QUESTIONS: 'rd_quiz_questions', // 旧キー（自動移行用）
-  NOTES: 'rd_quiz_notes',         // 旧キー（自動移行用）
-  PROGRESS: 'rd_quiz_progress',
-  PENDING_FLAGS: 'rd_quiz_pending_flags',
-  LAST_SYNC: 'rd_quiz_last_sync',
-  RECENT_IDS: 'rd_quiz_recent_ids',
-  DAILY_LOG: 'rd_quiz_daily_log',
-  BOOKMARKS: 'rd_quiz_bookmarks',
-  USER_MEMOS: 'rd_quiz_user_memos',
-  SETTINGS: 'rd_quiz_settings',
-  PICKUP_DONE: 'rd_quiz_pickup_done_date'
-};
-
+// ===== 状態管理 =====
 let state = {
+  activeDeckId: 'nutrition',
   questions: [],
   notes: [],
   progress: {},
@@ -1836,13 +1972,12 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 async function initApp() {
-  loadLocalSmallData();
+  const savedDeck = localStorage.getItem(GLOBAL_KEYS.ACTIVE_DECK);
+  state.activeDeckId = DECKS[savedDeck] ? savedDeck : 'nutrition';
+  loadGlobalSettings();
+  await loadActiveDeckData();
+  applyDeckUI();
   applySettingsUI();
-  await loadHeavyDataFromIDB();
-  populateCategoryFilters();
-  renderHome();
-  renderNoteChips();
-  renderNotes();
   registerServiceWorker();
 }
 
@@ -1852,21 +1987,26 @@ function registerServiceWorker() {
   }
 }
 
-function loadLocalSmallData() {
+function loadGlobalSettings() {
   try {
-    state.progress = JSON.parse(localStorage.getItem(LS_KEYS.PROGRESS) || '{}') || {};
-    const f = JSON.parse(localStorage.getItem(LS_KEYS.PENDING_FLAGS) || '[]');
-    const r = JSON.parse(localStorage.getItem(LS_KEYS.RECENT_IDS) || '[]');
-    state.pendingFlags = Array.isArray(f) ? f : [];
-    state.recentIds = Array.isArray(r) ? r : [];
-    state.dailyLog = JSON.parse(localStorage.getItem(LS_KEYS.DAILY_LOG) || '{}') || {};
-    state.bookmarks = JSON.parse(localStorage.getItem(LS_KEYS.BOOKMARKS) || '{}') || {};
-    state.userMemos = JSON.parse(localStorage.getItem(LS_KEYS.USER_MEMOS) || '{}') || {};
-    const savedSet = JSON.parse(localStorage.getItem(LS_KEYS.SETTINGS) || '{}') || {};
+    const savedSet = JSON.parse(localStorage.getItem(GLOBAL_KEYS.SETTINGS) || '{}') || {};
     state.settings = {
       fontSize: savedSet.fontSize === 'large' ? 'large' : 'normal',
       dailyGoal: [5, 10, 20, 30].includes(Number(savedSet.dailyGoal)) ? Number(savedSet.dailyGoal) : 10
     };
+  } catch (e) {}
+}
+
+function loadLocalSmallData() {
+  try {
+    state.progress = JSON.parse(localStorage.getItem(deckKey('progress')) || '{}') || {};
+    const f = JSON.parse(localStorage.getItem(deckKey('pending_flags')) || '[]');
+    const r = JSON.parse(localStorage.getItem(deckKey('recent_ids')) || '[]');
+    state.pendingFlags = Array.isArray(f) ? f : [];
+    state.recentIds = Array.isArray(r) ? r : [];
+    state.dailyLog = JSON.parse(localStorage.getItem(deckKey('daily_log')) || '{}') || {};
+    state.bookmarks = JSON.parse(localStorage.getItem(deckKey('bookmarks')) || '{}') || {};
+    state.userMemos = JSON.parse(localStorage.getItem(deckKey('user_memos')) || '{}') || {};
   } catch (e) {
     state.progress = {};
     state.pendingFlags = [];
@@ -1875,75 +2015,107 @@ function loadLocalSmallData() {
     state.bookmarks = {};
     state.userMemos = {};
   }
-  const savedUrl = localStorage.getItem(LS_KEYS.GAS_URL) || '';
+  const savedUrl = localStorage.getItem(deckKey('gas_url')) || '';
   document.getElementById('gasUrlInput').value = savedUrl;
 }
 
 async function loadHeavyDataFromIDB() {
-  let q = await IDBStore.get('questions');
-  let n = await IDBStore.get('notes');
+  const dk = getDeck();
+  let q = await IDBStore.get(dk.idbQ);
+  let n = await IDBStore.get(dk.idbN);
 
   // 旧localStorageからの自動移行
   if (!Array.isArray(q) || q.length === 0) {
     try {
-      const legacyQ = JSON.parse(localStorage.getItem(LS_KEYS.QUESTIONS) || 'null');
+      const legacyQ = JSON.parse(localStorage.getItem(deckKey('questions')) || 'null');
       if (Array.isArray(legacyQ) && legacyQ.length > 0) {
         q = legacyQ;
-        const ok = await IDBStore.set('questions', q);
-        if (ok) localStorage.removeItem(LS_KEYS.QUESTIONS);
+        const ok = await IDBStore.set(dk.idbQ, q);
+        if (ok) localStorage.removeItem(deckKey('questions'));
       }
     } catch (e) {}
   }
   if (!Array.isArray(n) || n.length === 0) {
     try {
-      const legacyN = JSON.parse(localStorage.getItem(LS_KEYS.NOTES) || 'null');
+      const legacyN = JSON.parse(localStorage.getItem(deckKey('notes')) || 'null');
       if (Array.isArray(legacyN) && legacyN.length > 0) {
         n = legacyN;
-        const ok = await IDBStore.set('notes', n);
-        if (ok) localStorage.removeItem(LS_KEYS.NOTES);
+        const ok = await IDBStore.set(dk.idbN, n);
+        if (ok) localStorage.removeItem(deckKey('notes'));
       }
     } catch (e) {}
   }
 
-  state.questions = Array.isArray(q) && q.length > 0 ? q : DEMO_QUESTIONS;
-  state.notes = Array.isArray(n) && n.length > 0 ? n : DEMO_NOTES;
+  state.questions = Array.isArray(q) && q.length > 0 ? q : dk.demoQuestions;
+  state.notes = Array.isArray(n) && n.length > 0 ? n : dk.demoNotes;
   updateLastSyncText();
 }
 
+async function loadActiveDeckData() {
+  state.activeNoteCat = 'ALL';
+  loadLocalSmallData();
+  await loadHeavyDataFromIDB();
+  populateCategoryFilters();
+  renderHome();
+  renderAnalytics();
+  renderNoteChips();
+  renderNotes();
+}
+
+function applyDeckUI() {
+  const dk = getDeck();
+  document.body.classList.toggle('deck-cardio', dk.id === 'cardiology');
+  document.getElementById('brandTitle').textContent = dk.brandTitle;
+  document.getElementById('deckBtnNutrition').classList.toggle('active', dk.id === 'nutrition');
+  document.getElementById('deckBtnCardiology').classList.toggle('active', dk.id === 'cardiology');
+  document.getElementById('gasSectionTitle').textContent = `Googleスプレッドシート連携（${dk.name}）`;
+  document.getElementById('gasUrlLabel').textContent = `GAS ウェブアプリURL（${dk.name}用）`;
+  document.getElementById('backupSectionTitle').textContent = `学習データ・しおり・メモのバックアップ（${dk.name}）`;
+}
+
+async function switchDeck(deckId) {
+  if (!DECKS[deckId] || state.activeDeckId === deckId) return;
+  state.activeDeckId = deckId;
+  localStorage.setItem(GLOBAL_KEYS.ACTIVE_DECK, deckId);
+  applyDeckUI();
+  await loadActiveDeckData();
+  showToast(`${getDeck().name} へ切り替えました`);
+}
+
 async function saveQuestionsAndNotes() {
-  const okQ = await IDBStore.set('questions', state.questions);
-  const okN = await IDBStore.set('notes', state.notes);
+  const dk = getDeck();
+  const okQ = await IDBStore.set(dk.idbQ, state.questions);
+  const okN = await IDBStore.set(dk.idbN, state.notes);
   if (okQ && okN) {
     state.storageMode = 'IndexedDB';
     try {
-      localStorage.removeItem(LS_KEYS.QUESTIONS);
-      localStorage.removeItem(LS_KEYS.NOTES);
+      localStorage.removeItem(deckKey('questions'));
+      localStorage.removeItem(deckKey('notes'));
     } catch (e) {}
     return;
   }
-  // フォールバック
   state.storageMode = 'localStorage';
-  localStorage.setItem(LS_KEYS.QUESTIONS, JSON.stringify(state.questions));
-  localStorage.setItem(LS_KEYS.NOTES, JSON.stringify(state.notes));
+  localStorage.setItem(deckKey('questions'), JSON.stringify(state.questions));
+  localStorage.setItem(deckKey('notes'), JSON.stringify(state.notes));
 }
 
 function saveProgressLocal() {
-  localStorage.setItem(LS_KEYS.PROGRESS, JSON.stringify(state.progress));
+  localStorage.setItem(deckKey('progress'), JSON.stringify(state.progress));
 }
 function saveFlagsLocal() {
-  localStorage.setItem(LS_KEYS.PENDING_FLAGS, JSON.stringify(state.pendingFlags));
+  localStorage.setItem(deckKey('pending_flags'), JSON.stringify(state.pendingFlags));
 }
 function saveDailyLogLocal() {
-  localStorage.setItem(LS_KEYS.DAILY_LOG, JSON.stringify(state.dailyLog));
+  localStorage.setItem(deckKey('daily_log'), JSON.stringify(state.dailyLog));
 }
 function saveBookmarksLocal() {
-  localStorage.setItem(LS_KEYS.BOOKMARKS, JSON.stringify(state.bookmarks));
+  localStorage.setItem(deckKey('bookmarks'), JSON.stringify(state.bookmarks));
 }
 function saveUserMemosLocal() {
-  localStorage.setItem(LS_KEYS.USER_MEMOS, JSON.stringify(state.userMemos));
+  localStorage.setItem(deckKey('user_memos'), JSON.stringify(state.userMemos));
 }
 function saveSettingsLocal() {
-  localStorage.setItem(LS_KEYS.SETTINGS, JSON.stringify(state.settings));
+  localStorage.setItem(GLOBAL_KEYS.SETTINGS, JSON.stringify(state.settings));
 }
 
 function incrementDailyLog(delta = 1) {
@@ -2039,11 +2211,20 @@ function seededRandom(seedStr) {
   };
 }
 
+function sortCategoryNames(arr) {
+  return arr.slice().sort((a, b) => {
+    const na = parseInt(String(a), 10);
+    const nb = parseInt(String(b), 10);
+    if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+    return String(a).localeCompare(String(b), 'ja');
+  });
+}
+
 function rememberRecentIds(ids) {
   const merged = [...state.recentIds.filter(id => !ids.includes(id)), ...ids];
   state.recentIds = merged.slice(-40);
   try {
-    localStorage.setItem(LS_KEYS.RECENT_IDS, JSON.stringify(state.recentIds));
+    localStorage.setItem(deckKey('recent_ids'), JSON.stringify(state.recentIds));
   } catch (e) {}
 }
 
@@ -2084,6 +2265,7 @@ function switchTab(tab) {
     document.getElementById(id).classList.add('hidden');
   });
   document.getElementById('bottomNav').classList.remove('hidden');
+  document.getElementById('deckBar').classList.remove('hidden');
   document.getElementById('quizFooter').classList.add('hidden');
   document.getElementById('mainArea').classList.remove('quiz-mode');
 
@@ -2159,7 +2341,7 @@ function renderHome() {
   document.getElementById('homeWeekDots').innerHTML = dotsHtml.join('');
 
   // 本日のピックアップ完了状態
-  const pickupDone = localStorage.getItem(LS_KEYS.PICKUP_DONE) === today;
+  const pickupDone = localStorage.getItem(deckKey('pickup_done_date')) === today;
   const badge = document.getElementById('pickupStatusBadge');
   badge.textContent = pickupDone ? '本日完了済' : '日替わり厳選';
   document.getElementById('pickupStartBtn').textContent = pickupDone ? '本日の5問をもう一度解く' : '本日の5問を開始する';
@@ -2231,7 +2413,7 @@ function renderAnalytics() {
   document.getElementById('analyticsHeatmap').innerHTML = hmHtml.join('');
 
   // 分野別マスタリー
-  const cats = Object.keys(catMap).sort();
+  const cats = sortCategoryNames(Object.keys(catMap));
   const listEl = document.getElementById('masteryList');
   if (cats.length === 0) {
     listEl.innerHTML = `<div style="text-align:center; color:var(--text-sub); font-size:13px;">データがありません</div>`;
@@ -2265,7 +2447,7 @@ function renderAnalytics() {
 function populateCategoryFilters() {
   const cat1Select = document.getElementById('filterCat1');
   const prev1 = cat1Select.value;
-  const cats1 = Array.from(new Set(state.questions.map(q => q.cat1))).sort();
+  const cats1 = sortCategoryNames(Array.from(new Set(state.questions.map(q => q.cat1))));
   cat1Select.innerHTML = '<option value="ALL">すべてのカテゴリ</option>' +
     cats1.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
   if (cats1.includes(prev1)) cat1Select.value = prev1;
@@ -2318,7 +2500,7 @@ function startDailyPickup() {
     if (!byCat[c]) byCat[c] = [];
     byCat[c].push(q);
   });
-  const cats = Object.keys(byCat).sort();
+  const cats = sortCategoryNames(Object.keys(byCat));
   // カテゴリ順を日替わりシャッフル
   for (let i = cats.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -2379,7 +2561,7 @@ function startMockExam(count) {
     if (!byCat[c]) byCat[c] = [];
     byCat[c].push(q);
   });
-  const cats = Object.keys(byCat).sort();
+  const cats = sortCategoryNames(Object.keys(byCat));
   cats.forEach(c => { byCat[c] = shuffle(byCat[c]); });
 
   const picked = [];
@@ -2530,6 +2712,7 @@ function enterQuizMode() {
   });
   document.getElementById('viewQuiz').classList.remove('hidden');
   document.getElementById('bottomNav').classList.add('hidden');
+  document.getElementById('deckBar').classList.add('hidden');
   document.getElementById('mainArea').classList.add('quiz-mode');
   renderCurrentQuestion();
 }
@@ -3149,10 +3332,11 @@ function finishSession() {
   document.getElementById('quizFooter').classList.add('hidden');
   document.getElementById('viewResult').classList.remove('hidden');
   document.getElementById('bottomNav').classList.remove('hidden');
+  document.getElementById('deckBar').classList.remove('hidden');
   document.getElementById('mainArea').classList.remove('quiz-mode');
 
   if (s.mode === 'pickup') {
-    localStorage.setItem(LS_KEYS.PICKUP_DONE, todayStr(0));
+    localStorage.setItem(deckKey('pickup_done_date'), todayStr(0));
   }
 
   // 模擬試験の場合はここで全問の学習履歴＆日次ログを一括反映
@@ -3220,7 +3404,7 @@ function renderMockReport(s) {
 
   state.lastWrongQueue = wrongs.map(w => w.q);
 
-  const cats = Object.keys(catStats).sort();
+  const cats = sortCategoryNames(Object.keys(catStats));
   document.getElementById('mockCatChart').innerHTML = cats.map(c => {
     const st = catStats[c];
     const pct = Math.round((st.ok / st.total) * 100);
@@ -3295,7 +3479,7 @@ async function saveFlag() {
 
 // ===== 臨床早見表（問題演習リンク付き） =====
 function renderNoteChips() {
-  const cats = ['ALL', ...Array.from(new Set(state.notes.map(n => n.category)))];
+  const cats = ['ALL', ...sortCategoryNames(Array.from(new Set(state.notes.map(n => n.category))))];
   const container = document.getElementById('noteChips');
   container.innerHTML = '';
   cats.forEach(c => {
@@ -3341,21 +3525,22 @@ function renderNotes() {
     </div>`).join('');
 }
 
-// ===== GAS双方向同期（IndexedDB保存対応） =====
+// ===== GAS双方向同期（IndexedDB保存・DB別URL対応） =====
 function saveGasUrlAndSync() {
   const url = document.getElementById('gasUrlInput').value.trim();
   if (!url.startsWith('https://script.google.com/')) {
     showToast('GASのウェブアプリURLを正しく入力してください');
     return;
   }
-  localStorage.setItem(LS_KEYS.GAS_URL, url);
+  localStorage.setItem(deckKey('gas_url'), url);
   syncWithGas();
 }
 
 async function syncWithGas() {
-  const url = localStorage.getItem(LS_KEYS.GAS_URL);
+  const dk = getDeck();
+  const url = localStorage.getItem(deckKey('gas_url'));
   if (!url) {
-    showToast('先に「設定」タブでGAS URLを登録してください');
+    showToast(`先に「設定」タブで ${dk.name} 用のGAS URLを登録してください`);
     switchTab('settings');
     return;
   }
@@ -3403,13 +3588,14 @@ async function syncWithGas() {
       saveProgressLocal();
     }
 
-    localStorage.setItem(LS_KEYS.LAST_SYNC, new Date().toLocaleString('ja-JP'));
+    localStorage.setItem(deckKey('last_sync'), new Date().toLocaleString('ja-JP'));
     updateLastSyncText();
     populateCategoryFilters();
     renderHome();
+    renderAnalytics();
     renderNoteChips();
     renderNotes();
-    showToast(`同期完了（問題 ${state.questions.length}問 / 早見表 ${state.notes.length}件）`);
+    showToast(`${dk.name} 同期完了（問題 ${state.questions.length}問 / 早見表 ${state.notes.length}件）`);
   } catch (err) {
     showToast('同期失敗：オフラインかURLを確認してください');
     console.error(err);
@@ -3420,7 +3606,7 @@ async function syncWithGas() {
 }
 
 async function backgroundSync() {
-  const url = localStorage.getItem(LS_KEYS.GAS_URL);
+  const url = localStorage.getItem(deckKey('gas_url'));
   if (!url || !navigator.onLine) return;
   try {
     const postRes = await fetch(url, {
@@ -3440,10 +3626,11 @@ async function backgroundSync() {
 }
 
 function updateLastSyncText() {
-  const t = localStorage.getItem(LS_KEYS.LAST_SYNC);
+  const dk = getDeck();
+  const t = localStorage.getItem(deckKey('last_sync'));
   document.getElementById('lastSyncInfo').textContent = t
     ? `最終同期：${t}（問題 ${state.questions.length}問 / 早見表 ${state.notes.length}件 ・ ${state.storageMode}保存）`
-    : '未同期（内蔵サンプル5問で動作中）';
+    : `未同期（${dk.name} 内蔵サンプル ${state.questions.length}問で動作中）`;
 }
 
 // ===== バックアップ・初期化（しおり・メモ・日次記録含む） =====
